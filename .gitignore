@@ -1,0 +1,6 @@
+# Configuration backups can contain API keys and passwords.
+backups/
+
+# Local Claude Code files
+.claude/settings.local.json
+.claude/todo.md
