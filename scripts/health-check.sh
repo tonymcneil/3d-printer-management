@@ -134,7 +134,16 @@ else
   [ -n "$printer_info" ] && jq -r '.state_message // empty' <<<"$printer_info" | sed 's/^/         /'
 fi
 
-status=$(api '/printer/objects/query?print_stats&webhooks' | jq '.result.status' 2>/dev/null)
+status=$(api '/printer/objects/query?print_stats&webhooks&mcu' | jq '.result.status' 2>/dev/null)
+host_version=$(jq -r '.software_version // ""' <<<"$printer_info" 2>/dev/null)
+mcu_version=$(jq -r '.mcu.mcu_version // ""' <<<"$status" 2>/dev/null)
+if [ -n "$mcu_version" ] && [ -n "$host_version" ]; then
+  if [ "$mcu_version" = "$host_version" ]; then
+    ok "Control board firmware: $mcu_version (same as Klipper)."
+  else
+    warn "Control board firmware $mcu_version is not the same as Klipper $host_version. Flash new firmware (README: Control board firmware)."
+  fi
+fi
 print_state=$(jq -r '.print_stats.state // "unknown"' <<<"$status" 2>/dev/null)
 print_file=$(jq -r '.print_stats.filename // ""' <<<"$status" 2>/dev/null)
 case "$print_state" in

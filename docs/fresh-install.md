@@ -16,7 +16,7 @@ The printer host is on a different Wi-Fi network from the workstation. The route
   | `local/pi-password-hash` | The password hash for user `pi` (output of `mkpasswd`) |
 
 - Access to the Tailscale admin console.
-- For the firmware step: a second microSD card for the printer, formatted FAT32.
+- For the firmware step: the microSD card that came with the printer (8 GB, FAT32). The board did not read a 64 GB card with a Raspberry Pi partition layout.
 
 ## 1. Download the image
 
@@ -147,9 +147,9 @@ If the printer host does not come on Tailscale after 15 minutes, see [If the fir
 
    The script copies the firmware to `backups/firmware/klipper-<version>.bin`. If the script changes `firmware/ender3-s1-pro-stm32f401.config`, commit the change.
 
-2. Copy the firmware file to the FAT32 microSD card for the printer, as `STM32F4_UPDATE/firmware.bin`.
-3. Turn off the printer. Put the card in the printer. Turn on the printer.
-4. Wait one minute. Then select **FIRMWARE RESTART** in Mainsail.
+2. Copy the firmware file to the microSD card that came with the printer, as `STM32F4_UPDATE/firmware.bin`. Move all other `.bin` files out of `STM32F4_UPDATE`.
+3. Turn off the printer. Put the card in the printer: it goes in easily and clicks. If it stops before it clicks, turn it over.
+4. Turn on the printer. Wait two minutes. Then select **FIRMWARE RESTART** in Mainsail.
 5. Make sure that the firmware version and the Klipper version are the same:
 
    ```sh
@@ -157,7 +157,9 @@ If the printer host does not come on Tailscale after 15 minutes, see [If the fir
    curl -s http://pi-3d:7125/printer/info | jq -r .result.software_version
    ```
 
-If the version does not change, the board did not read the file. Make sure that the card is FAT32 and that the path is `STM32F4_UPDATE/firmware.bin`.
+6. Remove the card from the printer. The board does not change the file name after the flash.
+
+If the version does not change, the board did not read the file. Make sure that the card is fully in, that you use the card that came with the printer, and that the path is `STM32F4_UPDATE/firmware.bin`.
 
 ## 8. Do a check of the printer
 

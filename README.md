@@ -79,8 +79,14 @@ The control board firmware must agree with the Klipper version on the printer ho
    scripts/build-firmware.sh
    ```
 
-2. Copy `backups/firmware/klipper-<version>.bin` to a FAT32 microSD card as `STM32F4_UPDATE/firmware.bin`.
+2. Copy `backups/firmware/klipper-<version>.bin` to the microSD card that came with the printer, as `STM32F4_UPDATE/firmware.bin`. Make sure that no other `.bin` file is in `STM32F4_UPDATE`.
 3. Turn off the printer, put the card in the printer, and turn on the printer.
+4. After two minutes, select **FIRMWARE RESTART** in Mainsail. Then run `scripts/health-check.sh`. It shows a warning if the firmware and Klipper versions are different.
+5. Remove the card from the printer. The board does not change the file name after the flash.
+
+The card that came with the printer is 8 GB with one FAT32 partition. The board did not read a 64 GB card with a Raspberry Pi partition layout.
+
+The card goes in only one way. When it is correct, it goes in easily and clicks. If the card stops before it clicks, turn it over.
 
 For the full procedure, see step 7 of the [fresh install procedure](docs/fresh-install.md).
 
@@ -99,6 +105,7 @@ The script needs `curl` and `jq` on your computer. It checks these items:
 - The Tailscale status of the Pi: online or offline, and the node key expiry.
 - Moonraker: version, failed components and warnings.
 - Klipper: version, state and print state.
+- The control board firmware: the same version as Klipper or not.
 - The system: OS version, services, under-voltage, CPU temperature and memory.
 - The software updates that the Moonraker update manager shows.
 
