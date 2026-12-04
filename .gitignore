@@ -1,6 +1,9 @@
 # Configuration backups can contain API keys and passwords.
 backups/
 
+# Wi-Fi settings and the password hash for the printer host.
+local/
+
 # Local Claude Code files
 .claude/settings.local.json
 .claude/todo.md
