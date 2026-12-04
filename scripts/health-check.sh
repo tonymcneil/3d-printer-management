@@ -9,6 +9,8 @@
 #          The SSH user is $PI_SSH_USER (default: pi).
 #
 # Set MOONRAKER_API_KEY if Moonraker does not trust this machine.
+# Services in $IGNORE_SERVICES (default: sonar, which config/sonar.conf
+# disables) do not give a warning when they are not active.
 #
 # Exit codes: 0 healthy, 1 warnings, 2 printer host not reachable.
 # The script changes nothing on the printer host.
@@ -19,11 +21,12 @@ HOST="pi-3d"
 DO_SSH=0
 SSH_USER="${PI_SSH_USER:-pi}"
 API_KEY="${MOONRAKER_API_KEY:-}"
+IGNORE_SERVICES="${IGNORE_SERVICES:-sonar}"
 
 for arg in "$@"; do
   case "$arg" in
     --ssh) DO_SSH=1 ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) HOST="$arg" ;;
   esac
 done
@@ -156,8 +159,9 @@ if [ -n "$sysinfo" ] && [ "$sysinfo" != "null" ]; then
   esac
   while read -r line; do
     [ -n "$line" ] && warn "Service not active: $line"
-  done < <(jq -r '.service_state // {} | to_entries[]
+  done < <(jq -r --arg ignore "$IGNORE_SERVICES" '.service_state // {} | to_entries[]
                   | select(.value.active_state != "active")
+                  | select(.key as $k | ($ignore | split(" ")) | index($k) | not)
                   | "\(.key) (\(.value.active_state)/\(.value.sub_state))"' <<<"$sysinfo")
 fi
 
@@ -205,8 +209,10 @@ fi
 
 # ---------------------------------------------------------------------- SSH
 if [ "$DO_SSH" = 1 ]; then
-  section "SSH checks ($SSH_USER@${BASE#http://})"
-  ssh_host=${BASE#http://}; ssh_host=${ssh_host%:*}
+  # Use the host name, not the IP address that Moonraker replied on, so that
+  # the SSH host key agrees with ~/.ssh/known_hosts.
+  ssh_host="$HOST"
+  section "SSH checks ($SSH_USER@$ssh_host)"
   if out=$(ssh -o BatchMode=yes -o ConnectTimeout=5 "$SSH_USER@$ssh_host" '
       echo "uptime: $(uptime -p)"
       df -h / | awk "NR==2{print \"root disk: \" \$3 \" used of \" \$2 \" (\" \$5 \")\"}"

@@ -46,7 +46,8 @@ echo "Copied the configuration on $HOST to ${backup#"$ROOT"/}"
 
 # The SAVE_CONFIG block holds the calibration results (probe Z offset, bed
 # mesh, PID). Klipper writes it on the printer host.
-save_config() { sed -n '/^#\*# <-* SAVE_CONFIG -*>/,$p' "$1" 2>/dev/null; }
+# A fresh install has no printer.cfg, so a missing file gives an empty block.
+save_config() { [ -f "$1" ] && sed -n '/^#\*# <-* SAVE_CONFIG -*>/,$p' "$1" || true; }
 host_block=$(save_config "$backup/printer.cfg")
 repo_block=$(save_config "$ROOT/config/printer.cfg")
 if [ -n "$host_block" ] && [ "$host_block" != "$repo_block" ]; then
