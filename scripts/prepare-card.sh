@@ -3,12 +3,19 @@
 # of a newly written MainsailOS card. cloud-init on the Pi reads these files
 # on the first boot.
 #
+# The script writes a new cloud-init instance ID each time. If you run it on
+# a card that has already booted, cloud-init applies the settings again on
+# the next boot.
+#
 # Usage: scripts/prepare-card.sh <boot-partition-mount-point>
 #
 # Input files:
 #   ~/.ssh/id_ed25519.pub     SSH key for user pi ($SSH_PUBKEY_FILE to change)
 #   local/network-config      cloud-init network-config with the Wi-Fi settings
 #   local/pi-password-hash    password hash for user pi (output of mkpasswd)
+#   local/tailscale-authkey   optional: a one-time Tailscale auth key. If the
+#                             file exists, the Pi installs Tailscale and joins
+#                             the tailnet on boot, then deletes the key.
 # The local/ folder is not in git, because these files contain secrets.
 #
 # Output: user-data, network-config and meta-data on the boot partition, and
@@ -22,6 +29,7 @@ PI_HOSTNAME="${PI_HOSTNAME:-pi-3d}"
 PUBKEY_FILE="${SSH_PUBKEY_FILE:-$HOME/.ssh/id_ed25519.pub}"
 NETCFG="$ROOT/local/network-config"
 HASHFILE="$ROOT/local/pi-password-hash"
+TSKEY="$ROOT/local/tailscale-authkey"
 
 die() { echo "Error: $*" >&2; exit 1; }
 
@@ -75,6 +83,20 @@ rpi:
   interfaces:
     serial: true
 EOF
+
+# The Pi is on a Wi-Fi network that other computers cannot always reach
+# directly. With an auth key, it joins Tailscale on boot without help.
+if [ -s "$TSKEY" ]; then
+  grep -q '^tskey-' "$TSKEY" || die "$TSKEY does not contain a Tailscale auth key (tskey-...)."
+  tr -d '\r\n' < "$TSKEY" > "$BOOT/tailscale-authkey"
+  cat >> "$BOOT/user-data" <<'EOF'
+runcmd:
+- [sh, -c, '. /etc/os-release && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list && apt-get update && apt-get install -y tailscale && tailscale up --auth-key=file:/boot/firmware/tailscale-authkey && rm -f /boot/firmware/tailscale-authkey']
+EOF
+  echo "Added the Tailscale auth key and the Tailscale install to the first boot."
+else
+  rm -f "$BOOT/tailscale-authkey"
+fi
 
 cp "$NETCFG" "$BOOT/network-config"
 printf 'instance-id: %s-%s\n' "$PI_HOSTNAME" "$(date +%Y%m%d%H%M%S)" > "$BOOT/meta-data"
