@@ -1,6 +1,6 @@
 # 3D printer management
 
-This repository contains the tools and procedures for the 3D printer host `pi-3d`.
+This repository contains the tools, the configuration and the procedures for the 3D printer host `pi-3d`.
 
 ## Printer
 
@@ -21,23 +21,40 @@ This repository contains the tools and procedures for the 3D printer host `pi-3d
 | Host name | `pi-3d` |
 | Hardware | Raspberry Pi 3 Model B, 1 GB RAM, with its own power supply |
 | Storage | 64 GB microSD card |
-| OS | MainsailOS 3.0.0 (Debian 13) |
-| Network | Wi-Fi only |
-| Remote access | Tailscale, name `pi-3d` |
-| Local access | `pi-3d.local` on the home network |
+| OS | MainsailOS 3.0.2 (Debian 13, 64-bit) |
+| Network | Wi-Fi only, on a separate Wi-Fi network |
+| Remote access | Tailscale, name `pi-3d`, key expiry disabled |
+| Login | User `pi`, with an SSH key or the password. `sudo` does not ask for a password. |
 | Camera | Raspberry Pi camera (OV5647), Crowsnest with camera-streamer, 1280x720 |
 | Printer software | Klipper, Moonraker, Mainsail, Crowsnest, Sonar (installed, disabled), Moonraker Timelapse (installed, not enabled) |
 
-The Tailscale node key for `pi-3d` has an expiry date. When the key expires, the Pi is not available on Tailscale. To prevent this, disable key expiry for `pi-3d` in the Tailscale admin console.
+The router does not let computers on the main network connect to the printer host directly. Use Tailscale: `ssh pi@pi-3d`, Mainsail at `http://pi-3d`.
 
 ### Host settings
 
-The printer host needs these settings in addition to the standard MainsailOS image:
+The printer host has these settings in addition to the standard MainsailOS image. `scripts/prepare-card.sh` and `scripts/bootstrap.sh` apply them.
 
 | Setting | File | Purpose |
 | --- | --- | --- |
 | `usbcore.autosuspend=-1` | `/boot/firmware/cmdline.txt` | Prevents USB power saving. Without it, the USB connection to the printer board can stop during a print. |
-| `Storage=persistent` | `/etc/systemd/journald.conf.d/` | Keeps the system journal after a reboot. Raspberry Pi OS keeps the journal in RAM only (`40-rpi-volatile-storage.conf`). |
+| `Storage=persistent`, `SystemMaxUse=200M` | `/etc/systemd/journald.conf.d/90-persistent.conf` | Keeps the system journal after a reboot. Raspberry Pi OS keeps the journal in RAM only (`40-rpi-volatile-storage.conf`). |
+| `wifi.powersave = 2` | `/etc/NetworkManager/conf.d/90-wifi-powersave-off.conf` | Prevents Wi-Fi power saving, which can make the connection slow or stop it. |
+| Tailscale | `/etc/apt/sources.list.d/tailscale.list` | Remote access from the main network and from outside the home. |
+| Serial console | `console=serial0,115200` in `/boot/firmware/cmdline.txt` | Login without a network or a screen. See [Recovery](#recovery). |
+
+## Scripts
+
+| Script | Purpose | Changes the printer host |
+| --- | --- | --- |
+| `scripts/prepare-card.sh` | Writes the first-boot settings to the boot partition of a new card. | No. It writes to the card. |
+| `scripts/bootstrap.sh` | Applies the host settings over SSH. You can run it again. | Yes |
+| `scripts/deploy-config.sh` | Compares `config/` with the printer host. With `--apply`, copies `config/` to the printer host and restarts the services. | Only with `--apply` |
+| `scripts/build-firmware.sh` | Builds the control board firmware on the printer host and copies it to `backups/firmware/`. | Only the build folder in `~/klipper` |
+| `scripts/health-check.sh` | Reads the status of the printer host. | No |
+
+The scripts connect to `pi-3d` as user `pi`. To use a different host, give the host name or IP address as the last argument. To use a different user, set `PI_SSH_USER`.
+
+`scripts/deploy-config.sh` and `scripts/build-firmware.sh` do not run during a print.
 
 ## Configuration files
 
@@ -45,19 +62,27 @@ The printer host needs these settings in addition to the standard MainsailOS ima
 | --- | --- | --- |
 | `config/` | `printer.cfg`, `moonraker.conf`, `crowsnest.conf`, `sonar.conf` | `~/printer_data/config/` |
 | `firmware/` | The Klipper `make menuconfig` settings for the control board | `~/klipper/.config` |
+| `local/` (not in Git) | Wi-Fi settings, password hash, Tailscale auth key | Written to a new card by `scripts/prepare-card.sh` |
+| `backups/` (not in Git) | Configuration backups, card images, firmware files | None |
 
 `printer.cfg` includes `mainsail.cfg`. MainsailOS supplies that file, so it is not in this repository.
 
-The `SAVE_CONFIG` block at the end of `printer.cfg` contains the calibration results: probe Z offset, bed mesh and heater PID values. Klipper writes this block on the printer host. Copy the file back to this repository after a calibration.
+The `SAVE_CONFIG` block at the end of `printer.cfg` contains the calibration results: probe Z offset, bed mesh and heater PID values. Klipper writes this block on the printer host. After a calibration, copy the file back to this repository. `scripts/deploy-config.sh` stops if the block on the printer host is different from the block in `config/printer.cfg`.
 
-To build the control board firmware with the recorded settings, run these commands on the printer host:
+## Control board firmware
 
-```sh
-cp firmware/ender3-s1-pro-stm32f401.config ~/klipper/.config
-cd ~/klipper && make olddefconfig && make
-```
+The control board firmware must agree with the Klipper version on the printer host. After a Klipper upgrade, build and flash new firmware:
 
-To flash the firmware, copy `~/klipper/out/klipper.bin` to a microSD card as `STM32F4_UPDATE/firmware.bin`. Put the card in the printer and turn on the printer.
+1. Build the firmware:
+
+   ```sh
+   scripts/build-firmware.sh
+   ```
+
+2. Copy `backups/firmware/klipper-<version>.bin` to a FAT32 microSD card as `STM32F4_UPDATE/firmware.bin`.
+3. Turn off the printer, put the card in the printer, and turn on the printer.
+
+For the full procedure, see step 7 of the [fresh install procedure](docs/fresh-install.md).
 
 ## Health check
 
@@ -85,6 +110,32 @@ The script needs `curl` and `jq` on your computer. It checks these items:
 
 If Moonraker does not trust your computer, set the `MOONRAKER_API_KEY` environment variable. Mainsail shows the API key in Settings > General.
 
-## Upgrades
+Services in `IGNORE_SERVICES` (default: `sonar`) do not give a warning when they are not active.
 
-To upgrade the software on the printer host, use the [upgrade procedure](docs/upgrade-procedure.md).
+## Procedures
+
+- [Fresh install](docs/fresh-install.md): install MainsailOS on a new card and restore the configuration.
+- [Upgrade procedure](docs/upgrade-procedure.md): upgrade the software on the printer host.
+
+## Recovery
+
+If the printer host does not respond, try these items in this sequence:
+
+1. **SSH over Tailscale.** Run `ssh pi@pi-3d`. Use the SSH key, or the password if the key is not available.
+2. **Mainsail.** Open `http://pi-3d`. On the **Machine** page, you can restart the services or reboot the Pi.
+3. **Screen and keyboard.** Connect an HDMI screen and a USB keyboard to the Pi. Log in as `pi` with the password. This works without a network.
+4. **Serial console.** Connect a 3.3 V USB serial adapter to the Pi: adapter RX to GPIO 14 (pin 8), adapter TX to GPIO 15 (pin 10), GND to pin 6. Use 115200 baud. This works without a network or a screen.
+
+   CAUTION: Do not use a 5 V adapter. 5 V on the GPIO pins causes damage to the Pi.
+
+5. **Read the card.** Turn off the Pi and put the card in a card reader. The system journal is on the card. To read the journal of the last boot before the failure:
+
+   ```sh
+   udisksctl mount -b /dev/sdX2 -o ro
+   journalctl -D /run/media/$USER/rootfs/var/log/journal --list-boots
+   journalctl -D /run/media/$USER/rootfs/var/log/journal -b -1 -e
+   ```
+
+6. **Install on a new card.** Do the [fresh install procedure](docs/fresh-install.md). The configuration and the calibration come from this repository.
+
+The previous card (MainsailOS 3.0.0, Klipper v0.13.0) is kept unchanged, and `backups/pi-3d-sdcard.img` is an image of it. That card is not on Tailscale, and its Klipper version is older than the current control board firmware. Use it only if the fresh install is not possible.

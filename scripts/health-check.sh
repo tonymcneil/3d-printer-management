@@ -26,7 +26,7 @@ IGNORE_SERVICES="${IGNORE_SERVICES:-sonar}"
 for arg in "$@"; do
   case "$arg" in
     --ssh) DO_SSH=1 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) HOST="$arg" ;;
   esac
 done

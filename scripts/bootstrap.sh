@@ -4,7 +4,7 @@
 #
 # Usage: scripts/bootstrap.sh [host]
 #
-#   host  Host name or IP address of the printer host. Default: pi-3d.local
+#   host  Host name or IP address of the printer host. Default: pi-3d (Tailscale)
 #         The SSH user is $PI_SSH_USER (default: pi). The user needs
 #         passwordless sudo (scripts/prepare-card.sh sets this).
 #
@@ -18,7 +18,7 @@
 
 set -euo pipefail
 
-HOST="${1:-pi-3d.local}"
+HOST="${1:-pi-3d}"
 SSH_USER="${PI_SSH_USER:-pi}"
 
 state=$(curl -s -m 4 "http://$HOST:7125/printer/objects/query?print_stats" \

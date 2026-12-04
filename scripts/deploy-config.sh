@@ -4,7 +4,7 @@
 #
 # Usage: scripts/deploy-config.sh [--apply] [--force] [host]
 #
-#   host     Host name or IP address of the printer host. Default: pi-3d.local
+#   host     Host name or IP address of the printer host. Default: pi-3d (Tailscale)
 #            The SSH user is $PI_SSH_USER (default: pi).
 #   --apply  Copy config/ to ~/printer_data/config/ and restart the services
 #            whose files changed. Without --apply, the script changes nothing.
@@ -20,13 +20,13 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APPLY=0
 FORCE=0
-HOST="pi-3d.local"
+HOST="pi-3d"
 SSH_USER="${PI_SSH_USER:-pi}"
 for arg in "$@"; do
   case "$arg" in
     --apply) APPLY=1 ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $arg" >&2; exit 2 ;;
     *) HOST="$arg" ;;
   esac

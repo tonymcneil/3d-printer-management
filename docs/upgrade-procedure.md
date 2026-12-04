@@ -6,99 +6,73 @@ WARNING: Do not upgrade the software during a print. An upgrade restarts Klipper
 
 ## 1. Get access to the Pi
 
-1. Make sure that the Pi has power and a network connection.
+1. Make sure that the Pi has power.
 2. Run the health check:
 
    ```sh
    scripts/health-check.sh
    ```
 
-3. If the health check shows that the Tailscale node key expired, connect to the Pi on the local network:
+3. If the health check shows that the Tailscale node key expired:
+   1. In the Tailscale admin console, open the `pi-3d` machine menu and select **Temporarily extend key**. This gives 30 minutes of access.
+   2. Make a one-time auth key and save it in `local/tailscale-authkey`, as in step 3 of the [fresh install procedure](fresh-install.md#3-write-the-first-boot-settings).
+   3. Copy the key to the Pi and sign in again with it:
 
-   ```sh
-   ssh pi@pi-3d.local
-   ```
+      ```sh
+      ssh pi@pi-3d 'umask 077; cat > /tmp/tailscale-authkey' < local/tailscale-authkey
+      ssh pi@pi-3d 'sudo systemd-run --unit=tailscale-reauth sh -c "tailscale up --force-reauth --auth-key=file:/tmp/tailscale-authkey; rm -f /tmp/tailscale-authkey"'
+      rm local/tailscale-authkey
+      ```
 
-4. On the Pi, sign in to Tailscale again:
+      The Tailscale connection stops for some seconds while the Pi signs in again. `systemd-run` lets the command continue when the SSH connection stops. Do not use `tailscale up --force-reauth` without an auth key over Tailscale: the connection stops before you can open the sign-in URL.
 
-   ```sh
-   sudo tailscale up --force-reauth
-   ```
+   4. In the Tailscale admin console, open the `pi-3d` machine menu and select **Disable key expiry**.
 
-5. Open the URL that the command shows, and sign in.
-6. In the Tailscale admin console, open the `pi-3d` machine menu and select **Disable key expiry**.
-
-CAUTION: Do not run `tailscale up --force-reauth` over a Tailscale SSH connection. The command stops the Tailscale connection, and you cannot complete the sign-in.
-
-If you cannot connect on the local network, use the Tailscale admin console. Select **Temporarily extend key** for `pi-3d`. This gives the Pi 30 minutes of access. In that time, connect over Tailscale and do steps 4 to 6.
+If you cannot connect over Tailscale, see [Recovery](../README.md#recovery). The workstation cannot connect to the printer host on the local network.
 
 ## 2. Make a backup of the configuration
 
-1. Make a backup of the Klipper and Moonraker configuration folder:
+1. Copy the configuration from the printer host and compare it with `config/`:
 
    ```sh
-   mkdir -p backups
-   ssh pi@pi-3d 'tar czf - -C ~ printer_data/config' > "backups/config-$(date +%F).tar.gz"
+   scripts/deploy-config.sh
    ```
 
-2. Make sure that the backup file is not empty:
+   The script copies the configuration to `backups/config-pi-3d-<time>/`.
 
-   ```sh
-   tar tzf "backups/config-$(date +%F).tar.gz" | head
-   ```
+2. If the script shows that the `SAVE_CONFIG` block is different, copy the block from the backup to `config/printer.cfg` and commit the change.
 
-The `backups/` folder is not in Git, because the configuration can contain API keys and passwords.
+## 3. Upgrade the printer software and the OS packages
 
-## 3. Upgrade Tailscale
-
-1. On the Pi, upgrade Tailscale:
-
-   ```sh
-   sudo tailscale update
-   ```
-
-2. If the `update` command is not available, use apt:
-
-   ```sh
-   sudo apt update && sudo apt install --only-upgrade tailscale
-   ```
-
-## 4. Upgrade the OS packages
-
-1. In Mainsail, go to **Machine > Update Manager**.
-2. Select **Refresh** to get the current list of updates.
-3. Upgrade the **System** packages.
-4. If the upgrade includes a new kernel or firmware, reboot the Pi.
-
-This step does not upgrade the OS to a new major version. If the health check shows that the OS is end of life, do a fresh install of a current MainsailOS image. Then restore the configuration from the backup.
-
-## 5. Upgrade the printer software
-
-1. In Mainsail, go to **Machine > Update Manager**.
-2. Upgrade the components in this sequence:
+1. Open Mainsail at `http://pi-3d`.
+2. Go to **Machine > Update Manager**.
+3. Select **Refresh** to get the current list of updates.
+4. Upgrade the components in this sequence:
    1. Moonraker
-   2. Klipper
-   3. Mainsail
-   4. All other components, for example Crowsnest, KlipperScreen or Moonraker Timelapse.
-3. After each upgrade, wait until Mainsail connects to Moonraker again.
+   2. System (the OS packages)
+   3. Klipper
+   4. Mainsail
+   5. All other components, for example Crowsnest or Sonar.
+5. After each upgrade, wait until Mainsail connects to Moonraker again.
+6. If the system upgrade includes a new kernel or firmware, reboot the Pi.
 
-## 6. Make sure that the MCU firmware agrees with Klipper
+Tailscale gets its upgrades with the system packages, from the Tailscale apt repository.
 
-A new Klipper version can need new firmware on the printer control board (MCU).
+This procedure does not upgrade the OS to a new major version. For a new major version, do the [fresh install procedure](fresh-install.md).
 
-1. In Mainsail, look at the Klipper status after the upgrade.
-2. If Klipper shows a protocol error or an MCU version mismatch, you must build and flash new firmware.
-3. On the Pi, build the firmware with the settings of the control board:
+## 4. Apply the host settings again
 
-   ```sh
-   cd ~/klipper
-   make menuconfig
-   make clean && make
-   ```
+Run the bootstrap script. It changes only the settings that are not correct:
 
-4. Flash the firmware with the procedure for the control board. Some boards need the firmware file on an SD card.
+```sh
+scripts/bootstrap.sh
+```
 
-## 7. Do a check of the printer
+## 5. Flash new control board firmware
+
+If the Klipper version changed, flash new firmware to the control board. See [Control board firmware](../README.md#control-board-firmware).
+
+## 6. Do a check of the printer
 
 1. Run the health check again:
 
