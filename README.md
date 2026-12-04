@@ -42,6 +42,16 @@ The printer host has these settings in addition to the standard MainsailOS image
 | Tailscale | `/etc/apt/sources.list.d/tailscale.list` | Remote access from the main network and from outside the home. |
 | Serial console | `console=serial0,115200` in `/boot/firmware/cmdline.txt` | Login without a network or a screen. See [Recovery](#recovery). |
 
+### Power on and off
+
+The Pi and the printer can use the same power switch.
+
+- **To turn on:** turn on the Pi and the printer at the same time, or the printer first. The printer control board starts in some seconds, and the Pi starts in approximately one minute. Klipper then finds the control board when it starts.
+- **If you turn on the printer after the Pi:** Klipper cannot find the control board. Select **FIRMWARE RESTART** in Mainsail.
+- **To turn off:** shut down the Pi first. In Mainsail, select the power icon, then **Shutdown**. Or run `ssh pi@pi-3d sudo poweroff`. Wait until the green LED on the Pi stops flashing. Then turn off the power.
+
+CAUTION: Do not turn off the power while the Pi operates. This can cause damage to the files on the SD card.
+
 ## Scripts
 
 | Script | Purpose | Changes the printer host |
