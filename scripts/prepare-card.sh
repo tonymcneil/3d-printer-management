@@ -86,12 +86,14 @@ EOF
 
 # The Pi is on a Wi-Fi network that other computers cannot always reach
 # directly. With an auth key, it joins Tailscale on boot without help.
+# The Pi has no real-time clock: apt rejects the repository signatures until
+# the time is synchronized, so the command waits for that (3 minutes maximum).
 if [ -s "$TSKEY" ]; then
   grep -q '^tskey-' "$TSKEY" || die "$TSKEY does not contain a Tailscale auth key (tskey-...)."
   tr -d '\r\n' < "$TSKEY" > "$BOOT/tailscale-authkey"
   cat >> "$BOOT/user-data" <<'EOF'
 runcmd:
-- [sh, -c, '. /etc/os-release && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list && apt-get update && apt-get install -y tailscale && tailscale up --auth-key=file:/boot/firmware/tailscale-authkey && rm -f /boot/firmware/tailscale-authkey']
+- [sh, -c, 'for i in $(seq 60); do [ "$(timedatectl show -p NTPSynchronized --value)" = yes ] && break; sleep 3; done; . /etc/os-release && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.noarmor.gpg" -o /usr/share/keyrings/tailscale-archive-keyring.gpg && curl -fsSL "https://pkgs.tailscale.com/stable/debian/$VERSION_CODENAME.tailscale-keyring.list" -o /etc/apt/sources.list.d/tailscale.list && apt-get update && apt-get install -y tailscale && tailscale up --auth-key=file:/boot/firmware/tailscale-authkey && rm -f /boot/firmware/tailscale-authkey']
 EOF
   echo "Added the Tailscale auth key and the Tailscale install to the first boot."
 else
