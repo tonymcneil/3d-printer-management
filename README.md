@@ -22,13 +22,13 @@ This repository contains the tools, the configuration and the procedures for the
 | Hardware | Raspberry Pi 3 Model B, 1 GB RAM, with its own power supply |
 | Storage | 64 GB microSD card |
 | OS | MainsailOS 3.0.2 (Debian 13, 64-bit) |
-| Network | Wi-Fi only, on a separate Wi-Fi network |
+| Network | Wi-Fi only, on a different Wi-Fi network from the workstation |
 | Remote access | Tailscale, name `pi-3d`, key expiry disabled |
 | Login | User `pi`, with an SSH key or the password. `sudo` does not ask for a password. |
 | Camera | Raspberry Pi camera (OV5647), Crowsnest with camera-streamer, 1280x720 |
 | Printer software | Klipper, Moonraker, Mainsail, Crowsnest, Sonar (installed, disabled), Moonraker Timelapse (installed, not enabled) |
 
-The router does not let computers on the main network connect to the printer host directly. Use Tailscale: `ssh pi@pi-3d`, Mainsail at `http://pi-3d`.
+The workstation cannot connect to the printer host directly on the local network. Use Tailscale: `ssh pi@pi-3d`, Mainsail at `http://pi-3d`.
 
 ### Host settings
 
@@ -72,8 +72,23 @@ The scripts connect to `pi-3d` as user `pi`. To use a different host, give the h
 | --- | --- | --- |
 | `config/` | `printer.cfg`, `moonraker.conf`, `crowsnest.conf`, `sonar.conf` | `~/printer_data/config/` |
 | `firmware/` | The Klipper `make menuconfig` settings for the control board | `~/klipper/.config` |
-| `local/` (not in Git) | Wi-Fi settings, password hash, Tailscale auth key | Written to a new card by `scripts/prepare-card.sh` |
+| `local/` (not in Git) | Wi-Fi settings, password hash, Tailscale auth key, private values for `config/` | Written to a new card by `scripts/prepare-card.sh`, or into `config/` by `scripts/deploy-config.sh` |
 | `backups/` (not in Git) | Configuration backups, card images, firmware files | None |
+
+### Private values
+
+The files in `config/` do not contain private network details. A placeholder, for example `${TAILNET_HOST}`, holds the place of each private value. `local/config.env` gives the values, one `NAME=value` line each:
+
+```sh
+# The Tailscale name of the printer host, for cors_domains in moonraker.conf.
+TAILNET_HOST=pi-3d.<tailnet>.ts.net
+# The Tailscale addresses that Moonraker trusts without an API key.
+TRUSTED_CLIENTS=100.x.y.z 100.x.y.z
+```
+
+`scripts/deploy-config.sh` puts the values in place before it compares and copies the files. A placeholder alone on a line gives one line for each word of the value, with the same indentation. The script stops if `local/config.env` does not give a value for a placeholder.
+
+### Calibration and includes
 
 `printer.cfg` includes `mainsail.cfg`. MainsailOS supplies that file, so it is not in this repository.
 

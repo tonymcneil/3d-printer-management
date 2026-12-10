@@ -14,6 +14,10 @@
 #
 # The script always copies the configuration from the printer host to
 # backups/config-<host>-<time>/ first. It does not run during a print.
+#
+# Files in config/ can contain ${NAME} placeholders for private values, for
+# example Tailscale addresses. local/config.env gives the values (not in Git).
+# The script compares and copies the files with the values in place.
 
 set -euo pipefail
 
@@ -26,12 +30,72 @@ for arg in "$@"; do
   case "$arg" in
     --apply) APPLY=1 ;;
     --force) FORCE=1 ;;
-    -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "Unknown option: $arg" >&2; exit 2 ;;
     *) HOST="$arg" ;;
   esac
 done
 TARGET="$SSH_USER@$HOST"
+
+# local/config.env: one NAME=value line for each placeholder. Lines that start
+# with # are comments.
+ENV_FILE="$ROOT/local/config.env"
+declare -A values=()
+if [ -f "$ENV_FILE" ]; then
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+    if [[ $line =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]]; then
+      values[${BASH_REMATCH[1]}]=${BASH_REMATCH[2]}
+    else
+      echo "Error: ${ENV_FILE#"$ROOT"/} has a line that is not NAME=value: $line" >&2
+      exit 2
+    fi
+  done < "$ENV_FILE"
+fi
+
+missing=()
+for name in $(cat "$ROOT"/config/* | grep -o '\${[A-Z][A-Z0-9_]*}' | tr -d '${}' | sort -u); do
+  [ -n "${values[$name]+set}" ] || missing+=("$name")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+  echo "Error: config/ uses placeholders that ${ENV_FILE#"$ROOT"/} does not give: ${missing[*]}" >&2
+  exit 2
+fi
+
+# render <file>: print the file with the values in place of the placeholders.
+# A placeholder alone on a line gives one line for each word of the value, with
+# the same indentation. Use this for lists, such as trusted_clients.
+render() {
+  local line indent name rest out words word
+  while IFS= read -r line || [ -n "$line" ]; do
+    if [[ $line =~ ^([[:space:]]*)\$\{([A-Z][A-Z0-9_]*)\}[[:space:]]*$ ]]; then
+      indent=${BASH_REMATCH[1]}
+      name=${BASH_REMATCH[2]}
+      read -ra words <<< "${values[$name]}"
+      for word in "${words[@]}"; do printf '%s%s\n' "$indent" "$word"; done
+      continue
+    fi
+    rest=$line
+    out=
+    while [[ $rest =~ \$\{([A-Z][A-Z0-9_]*)\} ]]; do
+      out+=${rest%%"${BASH_REMATCH[0]}"*}${values[${BASH_REMATCH[1]}]}
+      rest=${rest#*"${BASH_REMATCH[0]}"}
+    done
+    printf '%s\n' "$out$rest"
+  done < "$1"
+}
+
+# The files as they go to the printer host. A file without placeholders is
+# copied unchanged.
+STAGE=$(mktemp -d)
+trap 'rm -rf "$STAGE"' EXIT
+for f in "$ROOT"/config/*; do
+  if grep -q '\${[A-Z][A-Z0-9_]*}' "$f"; then
+    render "$f" > "$STAGE/$(basename "$f")"
+  else
+    cp -p "$f" "$STAGE/"
+  fi
+done
 
 state=$(curl -s -m 4 "http://$HOST:7125/printer/objects/query?print_stats" \
   | jq -r '.result.status.print_stats.state // empty' 2>/dev/null || true)
@@ -49,7 +113,7 @@ echo "Copied the configuration on $HOST to ${backup#"$ROOT"/}"
 # A fresh install has no printer.cfg, so a missing file gives an empty block.
 save_config() { [ -f "$1" ] && sed -n '/^#\*# <-* SAVE_CONFIG -*>/,$p' "$1" || true; }
 host_block=$(save_config "$backup/printer.cfg")
-repo_block=$(save_config "$ROOT/config/printer.cfg")
+repo_block=$(save_config "$STAGE/printer.cfg")
 if [ -n "$host_block" ] && [ "$host_block" != "$repo_block" ]; then
   echo
   echo "WARNING: The SAVE_CONFIG block on $HOST is different from config/printer.cfg."
@@ -62,7 +126,7 @@ if [ -n "$host_block" ] && [ "$host_block" != "$repo_block" ]; then
 fi
 
 changed=()
-for f in "$ROOT"/config/*; do
+for f in "$STAGE"/*; do
   name=$(basename "$f")
   if ! cmp -s "$f" "$backup/$name"; then
     changed+=("$name")
@@ -83,7 +147,7 @@ if [ "$APPLY" = 0 ]; then
   exit 0
 fi
 
-tar cf - -C "$ROOT/config" "${changed[@]}" | ssh "$TARGET" 'tar xf - -C ~/printer_data/config'
+tar cf - -C "$STAGE" "${changed[@]}" | ssh "$TARGET" 'tar xf - -C ~/printer_data/config'
 echo
 echo "Copied to $HOST: ${changed[*]}"
 

@@ -2,7 +2,7 @@
 
 This procedure installs MainsailOS on a new microSD card for the printer host `pi-3d`. Then it applies the host settings and the printer configuration from this repository.
 
-The printer host is on a different Wi-Fi network from the workstation. The router does not let the workstation connect to the printer host directly. Thus the printer host joins Tailscale on the first boot, and all the steps after the first boot use Tailscale.
+The printer host is on a different Wi-Fi network from the workstation, and the workstation cannot connect to the printer host directly. Thus the printer host joins Tailscale on the first boot, and all the steps after the first boot use Tailscale.
 
 ## What you need
 
@@ -14,6 +14,7 @@ The printer host is on a different Wi-Fi network from the workstation. The route
   | --- | --- |
   | `local/network-config` | The cloud-init network configuration with the Wi-Fi network name and password |
   | `local/pi-password-hash` | The password hash for user `pi` (output of `mkpasswd`) |
+  | `local/config.env` | The private values for the placeholders in `config/`. See [Private values](../README.md#private-values). |
 
 - Access to the Tailscale admin console.
 - For the firmware step: the microSD card that came with the printer (8 GB, FAT32). The board did not read a 64 GB card with a Raspberry Pi partition layout.
