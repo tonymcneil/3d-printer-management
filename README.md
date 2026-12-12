@@ -61,6 +61,7 @@ CAUTION: Do not turn off the power while the Pi operates. This can cause damage 
 | `scripts/deploy-config.sh` | Compares `config/` with the printer host. With `--apply`, copies `config/` to the printer host and restarts the services. | Only with `--apply` |
 | `scripts/build-firmware.sh` | Builds the control board firmware on the printer host and copies it to `backups/firmware/`. | Only the build folder in `~/klipper` |
 | `scripts/health-check.sh` | Reads the status of the printer host. | No |
+| `scripts/local-files.sh` | Saves `local/` to a secret store, or restores it from the secret store. | No |
 
 The scripts connect to `pi-3d` as user `pi`. To use a different host, give the host name or IP address as the last argument. To use a different user, set `PI_SSH_USER`.
 
@@ -87,6 +88,40 @@ TRUSTED_CLIENTS=100.x.y.z 100.x.y.z
 ```
 
 `scripts/deploy-config.sh` puts the values in place before it compares and copies the files. A placeholder alone on a line gives one line for each word of the value, with the same indentation. The script stops if `local/config.env` does not give a value for a placeholder.
+
+### Back up and restore the local files
+
+`local/` is not in Git. Keep a copy of it in a secret store of your choice, for example a password manager or a vault. `scripts/local-files.sh` puts all the files in `local/` into one `.tar.gz` archive, except `local/tailscale-authkey`, and gives the archive to the secret store. It can also get the archive back and restore `local/`.
+
+The script does not know your secret store. Set two commands, in the environment or in `~/.config/3d-printer-management/store.env`. That file is not in Git. Each command gets the path of the archive as `$1`:
+
+| Variable | The command must |
+| --- | --- |
+| `LOCAL_STORE_SAVE` | Read the archive from `$1` and save it in the secret store. |
+| `LOCAL_STORE_LOAD` | Get the archive from the secret store and write it to `$1`. |
+
+For example, with a secret store that has a command line tool named `vault-cli`:
+
+```sh
+LOCAL_STORE_SAVE='vault-cli put printer-local-files --file "$1"'
+LOCAL_STORE_LOAD='vault-cli get printer-local-files --output "$1"'
+```
+
+Keep a copy of `store.env` in a private place, for example with the item in the secret store, so that a new computer can get it.
+
+- After you change a file in `local/`, save it:
+
+  ```sh
+  scripts/local-files.sh save
+  ```
+
+- On a new computer, after you clone this repository and write `store.env`, restore `local/`:
+
+  ```sh
+  scripts/local-files.sh restore
+  ```
+
+  The script stops if a file in `local/` is different from the file in the secret store. To replace the file, add `--force`. The script also lists the commands that the other scripts need and that are not installed.
 
 ### Calibration and includes
 

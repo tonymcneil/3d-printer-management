@@ -8,7 +8,7 @@ The printer host is on a different Wi-Fi network from the workstation, and the w
 
 - A microSD card of 16 GB or more. The procedure erases the card.
 - A card reader on the workstation.
-- These files in `local/`. The `local/` folder is not in Git, because the files contain secrets.
+- These files in `local/`. The `local/` folder is not in Git, because the files contain secrets. If they are not on this computer, restore them from your secret store with `scripts/local-files.sh restore`. See [Back up and restore the local files](../README.md#back-up-and-restore-the-local-files).
 
   | File | Contents |
   | --- | --- |
